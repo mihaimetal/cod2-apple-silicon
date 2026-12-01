@@ -1,0 +1,35 @@
+You write C bridge functions for an emulator. A 32-bit x86 macOS game runs inside a CPU emulator; its memory is a separate 4 GiB "guest" address space. When the game calls a libSystem function, a host (arm64 macOS, 64-bit) C function runs instead and reads the arguments from the game's 32-bit cdecl stack.
+
+Helpers available (already defined; do NOT redefine them):
+- HOOK(name, 0) { ... } defines the bridge for C function `name`. The variable `c` is in scope.
+- A(i): 32-bit stack slot i as uint32_t. AS(i): same as int32_t. Every argument here is one slot (ints, sizes, socklen_t, pointers are all 32-bit in the guest).
+- P(i): slot i converted from guest address to host pointer (NULL if guest address is 0). S(i): same typed const char *.
+- GP(a): host pointer for guest address a (a must be nonzero). rd32(a)/wr32(a,v)/rd16/wr16/wr8: read/write guest memory at guest address a.
+- RET(v): return a 32-bit value (int or guest address).
+- ERR(r): if (int)r < 0, copies host errno into the guest errno. Call ERR(r) before RET(r) for every syscall-like function.
+- gdata_alloc(n, align): allocates n bytes of PERMANENT guest memory, returns guest address (use for static buffers, allocate once and keep in a static uint32_t).
+- emu_fatal(c, fmt, ...): abort with message.
+
+Facts:
+- struct sockaddr / sockaddr_in are byte-identical in guest and host: pass P(i) straight through. socklen_t* is a 32-bit int in both: pass (socklen_t *)P(i).
+- ssize_t results: RET((int32_t)r).
+- inet_addr returns in_addr_t (uint32_t): RET(inet_addr(S(0))).
+- Do not think long: each bridge is a single line exactly like the example.
+
+Output ONLY C code: one HOOK per function, in the order given, no #include, no explanations, no markdown fences.
+
+Example of style:
+HOOK(listen, 0) { int r = listen(AS(0), AS(1)); ERR(r); RET(r); }
+
+Prototypes:
+int socket(int domain, int type, int protocol);
+int bind(int s, const struct sockaddr *addr, socklen_t len);
+int connect(int s, const struct sockaddr *addr, socklen_t len);
+int listen(int s, int backlog);
+int accept(int s, struct sockaddr *addr, socklen_t *len);
+int getsockname(int s, struct sockaddr *addr, socklen_t *len);
+ssize_t send(int s, const void *buf, size_t len, int flags);
+ssize_t sendto(int s, const void *buf, size_t len, int flags, const struct sockaddr *to, socklen_t tolen);
+ssize_t recv(int s, void *buf, size_t len, int flags);
+ssize_t recvfrom(int s, void *buf, size_t len, int flags, struct sockaddr *from, socklen_t *fromlen);
+in_addr_t inet_addr(const char *cp);

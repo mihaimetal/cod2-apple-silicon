@@ -1,0 +1,8 @@
+gen/
+build/
+lift
+liblifted.a
+*.dSYM/
+gen.new/
+exclude.txt
+build.log

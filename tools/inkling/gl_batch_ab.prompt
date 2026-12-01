@@ -1,0 +1,85 @@
+You write C bridge functions for an emulator. A 32-bit x86 game runs inside a CPU emulator; when it calls an OpenGL function, a host (arm64, 64-bit) C function runs instead. Arguments are read from the game's 32-bit cdecl stack. You write one bridge per OpenGL function, calling the real host OpenGL function.
+
+Helpers available (already defined; do NOT redefine them):
+- HOOK(name, flags) { ... }   defines the bridge for function `name`. Use flags 0.
+- A(i)  : 32-bit stack slot i as uint32_t (GLenum, GLuint, GLint, GLsizei, GLbitfield, GLboolean, GLubyte, GLshort all use one slot; cast to the parameter type, e.g. (GLint)A(1)).
+- AF(i) : slot i read as float (GLfloat, GLclampf).
+- AD(i) : slots i and i+1 read as a double (GLdouble, GLclampd). A double uses TWO slots, so the next argument is at i+2.
+- P(i)  : slot i converted to a host pointer (NULL if 0). Use for EVERY pointer parameter, with a cast to the parameter's pointer type, e.g. (const GLfloat *)P(2).
+- RET(v): return an integer-like value (GLenum, GLuint, GLboolean, GLint) to the game.
+
+Rules:
+1. Slot indexes start at 0 for the first parameter. Count slots carefully: every parameter takes one slot except GLdouble/GLclampd which take two.
+2. Call the host function with exactly the same name as the bridge, passing every argument converted as above. For void functions just call it. For non-void functions wrap the call in RET(...).
+3. Output ONLY C code: one HOOK per function, in the order given, no #include, no explanations, no markdown fences.
+
+Example. For these prototypes:
+void glTexCoord2f (GLfloat s, GLfloat t);
+void glDepthRange (GLclampd zNear, GLclampd zFar);
+void glTexImage2D (GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const GLvoid *pixels);
+void glPolygonMode (GLenum face, GLenum mode);
+GLboolean glIsTexture (GLuint texture);
+the correct output is:
+HOOK(glTexCoord2f, 0) { glTexCoord2f(AF(0), AF(1)); }
+HOOK(glDepthRange, 0) { glDepthRange(AD(0), AD(2)); }
+HOOK(glTexImage2D, 0) { glTexImage2D((GLenum)A(0), (GLint)A(1), (GLint)A(2), (GLsizei)A(3), (GLsizei)A(4), (GLint)A(5), (GLenum)A(6), (GLenum)A(7), (const GLvoid *)P(8)); }
+HOOK(glPolygonMode, 0) { glPolygonMode((GLenum)A(0), (GLenum)A(1)); }
+HOOK(glIsTexture, 0) { RET(glIsTexture((GLuint)A(0))); }
+
+Now write the bridges for these prototypes:
+void glGetProgramivARB(GLenum target, GLenum pname, GLint *params);
+void glHint (GLenum target, GLenum mode);
+void glLightf (GLenum light, GLenum pname, GLfloat param);
+void glLightfv (GLenum light, GLenum pname, const GLfloat *params);
+void glLightModelfv (GLenum pname, const GLfloat *params);
+void glLightModeli (GLenum pname, GLint param);
+void glLoadIdentity (void);
+void glLoadMatrixf (const GLfloat *m);
+void glMaterialf (GLenum face, GLenum pname, GLfloat param);
+void glMaterialfv (GLenum face, GLenum pname, const GLfloat *params);
+void glMatrixMode (GLenum mode);
+void glNormalPointer (GLenum type, GLsizei stride, const GLvoid *pointer);
+void glPixelStorei (GLenum pname, GLint param);
+void glPointParameterfARB (GLenum pname, GLfloat param);
+void glPointParameterfvARB(GLenum pname, const GLfloat *params);
+void glPointSize (GLfloat size);
+void glPolygonMode (GLenum face, GLenum mode);
+void glPolygonOffset (GLfloat factor, GLfloat units);
+void glPopAttrib (void);
+void glPopClientAttrib (void);
+void glPopMatrix (void);
+void glProgramEnvParameter4fvARB(GLenum target, GLuint index, const GLfloat *params);
+void glProgramStringARB(GLenum target, GLenum format, GLsizei len, const GLvoid *string);
+void glPushAttrib (GLbitfield mask);
+void glPushClientAttrib (GLbitfield mask);
+void glPushMatrix (void);
+void glReadBuffer (GLenum mode);
+void glReadPixels (GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, GLvoid *pixels);
+void glScalef (GLfloat x, GLfloat y, GLfloat z);
+void glScissor (GLint x, GLint y, GLsizei width, GLsizei height);
+void glSetFenceAPPLE(GLuint fence);
+void glShadeModel (GLenum mode);
+void glStencilFunc (GLenum func, GLint ref, GLuint mask);
+void glStencilMask (GLuint mask);
+void glStencilOp (GLenum fail, GLenum zfail, GLenum zpass);
+void glTexCoord2f (GLfloat s, GLfloat t);
+void glTexCoordPointer (GLint size, GLenum type, GLsizei stride, const GLvoid *pointer);
+void glTexEnvf (GLenum target, GLenum pname, GLfloat param);
+void glTexEnvfv (GLenum target, GLenum pname, const GLfloat *params);
+void glTexEnvi (GLenum target, GLenum pname, GLint param);
+void glTexGenfv (GLenum coord, GLenum pname, const GLfloat *params);
+void glTexGeni (GLenum coord, GLenum pname, GLint param);
+void glTexImage2D (GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format, GLenum type, const GLvoid *pixels);
+void glTexImage3D (GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLsizei depth, GLint border, GLenum format, GLenum type, const GLvoid *pixels);
+void glTexParameterf (GLenum target, GLenum pname, GLfloat param);
+void glTexParameterfv (GLenum target, GLenum pname, const GLfloat *params);
+void glTexParameteri (GLenum target, GLenum pname, GLint param);
+void glTexSubImage2D (GLenum target, GLint level, GLint xoffset, GLint yoffset, GLsizei width, GLsizei height, GLenum format, GLenum type, const GLvoid *pixels);
+void glTexSubImage3D (GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint zoffset, GLsizei width, GLsizei height, GLsizei depth, GLenum format, GLenum type, const GLvoid *pixels);
+void glVertex2f (GLfloat x, GLfloat y);
+void glVertex3f (GLfloat x, GLfloat y, GLfloat z);
+void glVertexArrayParameteriAPPLE(GLenum pname, GLint param);
+void glVertexArrayRangeAPPLE (GLsizei length, GLvoid *pointer);
+void glVertexAttribPointerARB(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride, const GLvoid *pointer);
+void glVertexPointer (GLint size, GLenum type, GLsizei stride, const GLvoid *pointer);
+void glViewport (GLint x, GLint y, GLsizei width, GLsizei height);

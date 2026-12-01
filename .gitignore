@@ -1,0 +1,15 @@
+# build outputs
+/build/
+/cod2
+/tools/dis
+third_party/unicorn-2.1.4/build/
+*.o
+*.a
+.DS_Store
+# copyrighted game binaries (extracted i386 slices of the Aspyr executables)
+/tools/cod2mp_i386
+/tools/cod2sp_i386
+/last_run.log
+prof/
+/build-uc/
+/game
